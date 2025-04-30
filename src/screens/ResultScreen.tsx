@@ -1,0 +1,649 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  StyleSheet, 
+  View, 
+  Text, 
+  Image, 
+  TouchableOpacity, 
+  ScrollView,
+  SafeAreaView,
+  Modal,
+  Alert
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RouteProp } from '@react-navigation/native';
+import { RootStackParamList } from '../navigation/AppNavigator';
+import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from '../utils/theme';
+import { addPlantToCollection } from '../utils/storage';
+import MenuButton from '../components/Menu/MenuButton';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+
+type ResultScreenProps = {
+  navigation: NativeStackNavigationProp<RootStackParamList, 'Result'>;
+  route: RouteProp<RootStackParamList, 'Result'>;
+};
+
+const ResultScreen: React.FC<ResultScreenProps> = ({ navigation, route }) => {
+  const { imageUri, plantInfo, careInstructions } = route.params;
+  const [activeTab, setActiveTab] = useState('info'); // Info-fliken visas först
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [plantName, setPlantName] = useState('');
+  const [shortPlantName, setShortPlantName] = useState('');
+  const [latinName, setLatinName] = useState('');
+  const [formattedCareInfo, setFormattedCareInfo] = useState({
+    vattning: '',
+    jord: '',
+    temperatur: '',
+    beskärning: '',
+    gödsling: ''
+  });
+  const [formattedPlantInfo, setFormattedPlantInfo] = useState('');
+
+  useEffect(() => {
+    try {
+      let name = '';
+      let latin = '';
+      
+      if (plantInfo) {
+        const nameMatch = plantInfo.match(/^(.*?)\s*\((.*?)\)/);
+        if (nameMatch && nameMatch[1] && nameMatch[2]) {
+          name = nameMatch[1].trim();
+          latin = nameMatch[2].trim();
+        } else {
+          const firstLine = plantInfo.split('\n')[0];
+          name = firstLine.replace(/^(Art|Namn): /i, '').split('(')[0].trim();
+        }
+      }
+      
+      setPlantName(name || 'Min växt');
+      setLatinName(latin);
+      
+      const words = name.split(' ');
+      if (words.length > 2) {
+        setShortPlantName(words.slice(0, 2).join(' '));
+      } else {
+        setShortPlantName(name);
+      }
+      
+      formatCareInstructions(careInstructions);
+      formatPlantInfo(plantInfo);
+    } catch (e) {
+      setPlantName('Min växt');
+      setShortPlantName('Min växt');
+      setLatinName('');
+    }
+  }, [plantInfo, careInstructions]);
+
+  const formatCareInstructions = (text: string) => {
+    if (!text) {
+      setFormattedCareInfo({
+        vattning: 'Ingen specifik information tillgänglig.',
+        jord: 'Ingen specifik information tillgänglig.',
+        temperatur: 'Ingen specifik information tillgänglig.',
+        beskärning: 'Ingen specifik information tillgänglig.',
+        gödsling: 'Ingen specifik information tillgänglig.'
+      });
+      return;
+    }
+    
+    const careInfo = {
+      vattning: 'Ingen specifik information tillgänglig.',
+      jord: 'Ingen specifik information tillgänglig.',
+      temperatur: 'Ingen specifik information tillgänglig.',
+      beskärning: 'Ingen specifik information tillgänglig.',
+      gödsling: 'Ingen specifik information tillgänglig.'
+    };
+    
+    const cleanText = text
+      .replace(/DEL \d+ - SKÖTSELRÅD:/gi, '')
+      .replace(/SKÖTSELRÅD:/gi, '')
+      .trim();
+    
+    const vattningMatch = cleanText.match(/Vattning:([^.]+\.[^-]*)/i);
+    if (vattningMatch && vattningMatch[1]) {
+      careInfo.vattning = vattningMatch[1].trim().replace(/^(- )?Vattning:?\s*/i, '');
+    }
+    
+    const jordMatch = cleanText.match(/Jord:([^.]+\.[^-]*)/i);
+    if (jordMatch && jordMatch[1]) {
+      careInfo.jord = jordMatch[1].trim().replace(/^(- )?Jord:?\s*/i, '');
+    }
+    
+    const temperaturMatch = cleanText.match(/Temperatur:([^.]+\.[^-]*)/i);
+    if (temperaturMatch && temperaturMatch[1]) {
+      careInfo.temperatur = temperaturMatch[1].trim().replace(/^(- )?Temperatur:?\s*/i, '');
+    }
+    
+    const beskarningMatch = cleanText.match(/Beskärning:([^.]+\.[^-]*)/i);
+    if (beskarningMatch && beskarningMatch[1]) {
+      careInfo.beskärning = beskarningMatch[1].trim().replace(/^(- )?Beskärning:?\s*/i, '');
+    }
+    
+    const godslingMatch = cleanText.match(/Gödsling:([^.]+\.[^-]*)/i);
+    if (godslingMatch && godslingMatch[1]) {
+      careInfo.gödsling = godslingMatch[1].trim().replace(/^(- )?Gödsling:?\s*/i, '');
+    }
+    
+    if (!vattningMatch && !jordMatch && !temperaturMatch && !beskarningMatch && !godslingMatch) {
+      const lines = cleanText.split("-");
+      
+      lines.forEach(line => {
+        line = line.trim();
+        
+        if (line.toLowerCase().includes("vattning:")) {
+          careInfo.vattning = line.replace(/vattning:?\s*/i, "").trim();
+        }
+        else if (line.toLowerCase().includes("jord:")) {
+          careInfo.jord = line.replace(/jord:?\s*/i, "").trim();
+        }
+        else if (line.toLowerCase().includes("temperatur:")) {
+          careInfo.temperatur = line.replace(/temperatur:?\s*/i, "").trim();
+        }
+        else if (line.toLowerCase().includes("beskärning:")) {
+          careInfo.beskärning = line.replace(/beskärning:?\s*/i, "").trim();
+        }
+        else if (line.toLowerCase().includes("gödsling:")) {
+          careInfo.gödsling = line.replace(/gödsling:?\s*/i, "").trim();
+        }
+      });
+    }
+    
+    setFormattedCareInfo(careInfo);
+  };
+  
+  const formatPlantInfo = (text: string) => {
+    if (!text) {
+      setFormattedPlantInfo('Ingen information tillgänglig.');
+      return;
+    }
+    
+    let formatted = text
+      .replace(/^DEL 1 - INFO:|^INFO:/gi, '')
+      .trim();
+    
+    if (!formatted || formatted.trim() === '') {
+      setFormattedPlantInfo('Ingen information tillgänglig.');
+      return;
+    }
+
+    const sentences = formatted.split(/(?<=[.!?])\s+/);
+    const paragraphs: string[] = [];
+    let currentParagraph: string[] = [];
+
+    const firstLineMatch = sentences[0].match(/^[^(]+\([^)]+\)/);
+    if (firstLineMatch) {
+      sentences.shift();
+    }
+
+    sentences.forEach((sentence, index) => {
+      const trimmedSentence = sentence.trim();
+      if (trimmedSentence) {
+        if (
+          trimmedSentence.toLowerCase().includes('dessa växter') ||
+          trimmedSentence.toLowerCase().includes('kräver') ||
+          trimmedSentence.toLowerCase().includes('populära')
+        ) {
+          if (currentParagraph.length > 0) {
+            paragraphs.push(currentParagraph.join(' '));
+            currentParagraph = [];
+          }
+        }
+        currentParagraph.push(trimmedSentence);
+      }
+    });
+
+    if (currentParagraph.length > 0) {
+      paragraphs.push(currentParagraph.join(' '));
+    }
+
+    setFormattedPlantInfo(paragraphs.join('\n\n'));
+  };
+
+  const handleAddToCollection = async () => {
+    try {
+      let scientificName = '';
+      const scientificMatch = plantInfo.match(/\(([^)]+)\)/);
+      if (scientificMatch && scientificMatch[1]) {
+        scientificName = scientificMatch[1].trim();
+      }
+
+      await addPlantToCollection({
+        name: plantName,
+        scientificName,
+        imageUri,
+        plantInfo,
+        careInstructions
+      });
+
+      setShowAddModal(true);
+    } catch (error) {
+      console.error('Error adding plant to collection:', error);
+      Alert.alert('Fel', 'Kunde inte lägga till växten i din samling.');
+    }
+  };
+
+  const handleGoHome = () => {
+    navigation.popToTop();
+  };
+
+  const renderContent = () => {
+    switch(activeTab) {
+      case 'skötsel':
+        return (
+          <View style={styles.tabContent}>
+            <Text style={styles.careTitle}>Skötselråd</Text>
+            
+            <View style={styles.careCard}>
+              <View style={styles.careIconContainer}>
+                <Ionicons name="water-outline" size={22} color={COLORS.primaryGreen} />
+              </View>
+              <View style={styles.careTextContainer}>
+                <Text style={styles.sectionTitle}>Vattning</Text>
+                <Text style={styles.sectionContent}>{formattedCareInfo.vattning || '-'}</Text>
+              </View>
+            </View>
+            
+            <View style={styles.careCard}>
+              <View style={styles.careIconContainer}>
+                <MaterialCommunityIcons name="flower-tulip-outline" size={22} color={COLORS.primaryGreen} />
+              </View>
+              <View style={styles.careTextContainer}>
+                <Text style={styles.sectionTitle}>Jord</Text>
+                <Text style={styles.sectionContent}>{formattedCareInfo.jord || '-'}</Text>
+              </View>
+            </View>
+            
+            <View style={styles.careCard}>
+              <View style={styles.careIconContainer}>
+                <MaterialCommunityIcons name="thermometer" size={22} color={COLORS.primaryGreen} />
+              </View>
+              <View style={styles.careTextContainer}>
+                <Text style={styles.sectionTitle}>Temperatur</Text>
+                <Text style={styles.sectionContent}>{formattedCareInfo.temperatur || '-'}</Text>
+              </View>
+            </View>
+            
+            <View style={styles.careCard}>
+              <View style={styles.careIconContainer}>
+                <MaterialCommunityIcons name="scissors-cutting" size={22} color={COLORS.primaryGreen} />
+              </View>
+              <View style={styles.careTextContainer}>
+                <Text style={styles.sectionTitle}>Beskärning</Text>
+                <Text style={styles.sectionContent}>{formattedCareInfo.beskärning || '-'}</Text>
+              </View>
+            </View>
+            
+            {formattedCareInfo.gödsling && (
+              <View style={styles.careCard}>
+                <View style={styles.careIconContainer}>
+                  <MaterialCommunityIcons name="bottle-tonic" size={22} color={COLORS.primaryGreen} />
+                </View>
+                <View style={styles.careTextContainer}>
+                  <Text style={styles.sectionTitle}>Gödsling</Text>
+                  <Text style={styles.sectionContent}>{formattedCareInfo.gödsling}</Text>
+                </View>
+              </View>
+            )}
+          </View>
+        );
+      case 'info':
+        return (
+          <View style={styles.tabContent}>
+            <View style={styles.infoCard}>
+              <Text style={styles.tabText}>{formattedPlantInfo}</Text>
+            </View>
+          </View>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar style="light" />
+      
+      <View style={styles.header}>
+        <TouchableOpacity 
+          style={styles.headerBackButton}
+          onPress={handleGoHome}
+        >
+          <Ionicons name="chevron-back" size={24} color="white" />
+        </TouchableOpacity>
+        <Text style={styles.title}>Identifiering</Text>
+        <View style={styles.menuButtonContainer}>
+          <MenuButton light />
+        </View>
+      </View>
+      
+      <ScrollView style={styles.scrollView}>
+        <Image 
+          source={{ uri: imageUri }} 
+          style={styles.heroImage}
+          resizeMode="cover"
+        />
+        
+        <View style={styles.content}>
+          <View style={styles.plantCard}>
+            <Text style={styles.plantName}>{shortPlantName}</Text>
+            {latinName && <Text style={styles.latinName}>{latinName}</Text>}
+            
+            <View style={styles.tabsContainer}>
+              <TouchableOpacity 
+                style={[
+                  styles.tab,
+                  activeTab === 'info' && styles.activeTab
+                ]}
+                onPress={() => setActiveTab('info')}
+              >
+                <Text 
+                  style={[
+                    styles.tabLabel,
+                    activeTab === 'info' && styles.activeTabLabel
+                  ]}
+                >
+                  Info
+                </Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[
+                  styles.tab,
+                  activeTab === 'skötsel' && styles.activeTab
+                ]}
+                onPress={() => setActiveTab('skötsel')}
+              >
+                <Text 
+                  style={[
+                    styles.tabLabel,
+                    activeTab === 'skötsel' && styles.activeTabLabel
+                  ]}
+                >
+                  Skötsel
+                </Text>
+              </TouchableOpacity>
+            </View>
+            
+            {renderContent()}
+          </View>
+        </View>
+      </ScrollView>
+      
+      <View style={styles.footer}>
+        <TouchableOpacity 
+          style={styles.button}
+          onPress={handleAddToCollection}
+        >
+          <Text style={styles.buttonText}>Lägg till i min samling</Text>
+        </TouchableOpacity>
+      </View>
+      
+      <Modal
+        visible={showAddModal}
+        animationType="slide"
+        transparent={true}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Växt tillagd!</Text>
+            <Text style={styles.modalText}>
+              {plantName} har lagts till i din samling
+            </Text>
+            
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={() => {
+                setShowAddModal(false);
+                navigation.navigate('MyCollection');
+              }}
+            >
+              <Text style={styles.modalButtonText}>Visa min samling</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.softCream,
+  },
+  header: {
+    backgroundColor: COLORS.primaryGreen,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    height: 56,
+  },
+  headerBackButton: {
+    position: 'absolute',
+    left: SPACING.md,
+    zIndex: 10,
+    height: '100%',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xs,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: 'white',
+    textAlign: 'center',
+  },
+  menuButtonContainer: {
+    position: 'absolute',
+    right: SPACING.md,
+    height: '100%',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  heroImage: {
+    width: '100%',
+    height: 300,
+  },
+  content: {
+    padding: 0,
+  },
+  plantCard: {
+    backgroundColor: 'white',
+    borderRadius: 0,
+    padding: SPACING.lg,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  plantName: {
+    ...TYPOGRAPHY.h1,
+    marginBottom: 2,
+    color: COLORS.inkBlack,
+  },
+  latinName: {
+    ...TYPOGRAPHY.body,
+    fontSize: 14,
+    fontStyle: 'italic',
+    color: '#666666',
+    marginBottom: SPACING.md,
+    letterSpacing: 0.2,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    marginBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEEEEE',
+  },
+  tab: {
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    marginRight: SPACING.md,
+  },
+  activeTab: {
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.primaryGreen,
+  },
+  tabLabel: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.inkBlack,
+  },
+  activeTabLabel: {
+    fontWeight: '600',
+    color: COLORS.primaryGreen,
+  },
+  tabContent: {
+    paddingTop: SPACING.md,
+  },
+  tabText: {
+    ...TYPOGRAPHY.body,
+    lineHeight: 24,
+    color: COLORS.inkBlack,
+  },
+  careTitle: {
+    ...TYPOGRAPHY.h2,
+    fontSize: 22,
+    fontWeight: '700',
+    color: COLORS.primaryGreen,
+    marginBottom: SPACING.md,
+  },
+  careCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F7F9F7',
+    borderRadius: RADIUS.card,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  infoCard: {
+    backgroundColor: '#F7F9F7',
+    borderRadius: RADIUS.card,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  careIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(61, 127, 82, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: SPACING.md,
+  },
+  careTextContainer: {
+    flex: 1,
+  },
+  sectionTitle: {
+    ...TYPOGRAPHY.body,
+    fontSize: 16,
+    fontWeight: '600',
+    color: COLORS.primaryGreen,
+    marginBottom: SPACING.xs,
+  },
+  sectionContent: {
+    ...TYPOGRAPHY.body,
+    lineHeight: 22,
+  },
+  headerContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    paddingTop: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    display: 'none',
+  },
+  footer: {
+    padding: SPACING.lg,
+    backgroundColor: 'white',
+    borderTopWidth: 1,
+    borderTopColor: '#EEEEEE',
+  },
+  button: {
+    backgroundColor: COLORS.primaryGreen,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  buttonText: {
+    ...TYPOGRAPHY.body,
+    fontWeight: '600',
+    color: 'white',
+  },
+  backButton: {
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.button,
+    alignSelf: 'flex-start',
+    display: 'none',
+  },
+  modalContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    padding: SPACING.lg,
+  },
+  modalContent: {
+    backgroundColor: 'white',
+    borderRadius: RADIUS.card,
+    padding: SPACING.xl,
+    width: '90%',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  modalTitle: {
+    ...TYPOGRAPHY.h2,
+    marginBottom: SPACING.md,
+    color: COLORS.primaryGreen,
+  },
+  modalText: {
+    ...TYPOGRAPHY.body,
+    marginBottom: SPACING.lg,
+    textAlign: 'center',
+    color: COLORS.inkBlack,
+  },
+  modalButton: {
+    backgroundColor: COLORS.primaryGreen,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalButtonText: {
+    ...TYPOGRAPHY.body,
+    fontWeight: '600',
+    color: 'white',
+  },
+});
+
+export default ResultScreen;
